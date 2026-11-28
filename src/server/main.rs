@@ -82,9 +82,9 @@ impl DbusServer {
 
 impl DbusServer {
 	async fn init(sender: Sender<DbusSenderType>) -> zbus::Result<()> {
-		let _connection = connection::Builder::session()?
-			.name(DBUS_SERVER_NAME)?
-			.serve_at(DBUS_PATH, DbusServer { sender })?
+		let _connection = connection::Builder::session()
+			.name(DBUS_SERVER_NAME)
+			.serve_at(DBUS_PATH, DbusServer { sender })
 			.build()
 			.await?;
 		pending::<()>().await;
