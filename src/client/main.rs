@@ -10,7 +10,7 @@ mod config;
 mod global_utils;
 
 use clap::Parser;
-use zbus::{blocking::Connection, proxy};
+use zbus::proxy;
 
 use crate::argflags::ArgFlags;
 use crate::args::ArgsClient;
@@ -30,9 +30,11 @@ trait Server {
 	) -> zbus::Result<bool>;
 }
 
-fn get_proxy() -> zbus::Result<ServerProxyBlocking<'static>> {
-	let connection = Connection::session()?;
-	ServerProxyBlocking::new(&connection)
+fn get_proxy() -> zbus::Result<ServerProxy<'static>> {
+	zbus::block_on(async {
+		let connection = zbus::Connection::session().await?;
+		ServerProxy::new(&connection).await
+	})
 }
 
 fn main() {
@@ -45,7 +47,7 @@ fn main() {
 
 	// Make sure that the server is running
 	let proxy = match get_proxy() {
-		Ok(proxy) => match proxy.0.introspect() {
+		Ok(proxy) => match zbus::block_on(proxy.0.introspect()) {
 			Ok(_) => proxy,
 			Err(err) => {
 				eprintln!("Could not connect to SwayOSD Server with error: {}", err);
@@ -61,7 +63,7 @@ fn main() {
 	parse_args(&args, &proxy);
 }
 
-fn parse_args(args: &ArgsClient, proxy: &ServerProxyBlocking<'_>) {
+fn parse_args(args: &ArgsClient, proxy: &ServerProxy<'_>) {
 	let mut flags: Vec<(ArgFlags, Option<String>)> = Vec::new();
 	let mut actions: Vec<(ArgTypes, Option<String>)> = Vec::new();
 
@@ -212,11 +214,11 @@ fn parse_args(args: &ArgsClient, proxy: &ServerProxyBlocking<'_>) {
 
 	// Execute each action with all the provided flags
 	for (arg_type, data) in actions {
-		let _ = proxy.handle_action(
+		let _ = zbus::block_on(proxy.handle_action(
 			arg_type.to_string(),
 			data.unwrap_or(String::new()),
 			flags.clone(),
-		);
+		));
 	}
 }
 

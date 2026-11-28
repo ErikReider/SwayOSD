@@ -17,9 +17,9 @@ impl DbusServer {
 
 impl DbusServer {
 	async fn get_connection(&self) -> zbus::Result<Connection> {
-		let conn = connection::Builder::system()?
-			.name(DBUS_BACKEND_NAME)?
-			.serve_at(DBUS_PATH, DbusServer)?
+		let conn = connection::Builder::system()
+			.name(DBUS_BACKEND_NAME)
+			.serve_at(DBUS_PATH, DbusServer)
 			.build()
 			.await?;
 

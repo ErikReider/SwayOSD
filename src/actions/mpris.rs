@@ -1,11 +1,33 @@
 use mpris::{Metadata, PlaybackStatus, Player, PlayerFinder};
-use playerctld::PlayerctldProxyBlocking;
-use zbus::blocking::Connection;
+use zbus::proxy;
 
 use crate::config::user::ServerConfig;
 use std::{error::Error, sync::Arc, thread::sleep, time::Duration};
 use PlaybackStatus::*;
 use PlayerctlAction::*;
+
+// playerctld 0.1.1 is generated against zbus 5. These are the three calls
+// this program makes.
+#[proxy(
+	interface = "com.github.altdesktop.playerctld",
+	default_service = "org.mpris.MediaPlayer2.playerctld",
+	default_path = "/org/mpris/MediaPlayer2"
+)]
+trait Playerctld {
+	#[zbus(property)]
+	fn player_names(&self) -> zbus::Result<Vec<String>>;
+
+	fn shift(&self) -> zbus::Result<String>;
+
+	fn unshift(&self) -> zbus::Result<String>;
+}
+
+fn connect_playerctld() -> Result<PlayerctldProxy<'static>, Box<dyn Error>> {
+	Ok(zbus::block_on(async {
+		let connection = zbus::Connection::session().await?;
+		PlayerctldProxy::new(&connection).await
+	})?)
+}
 
 pub enum PlayerctlAction {
 	PlayPause,
@@ -39,12 +61,9 @@ pub struct Playerctl {
 }
 
 fn get_player(player: Option<PlayerctlDeviceRaw>) -> Result<PlayerctlDevice, Box<dyn Error>> {
-	fn get_playerctld<'a>() -> Result<PlayerctldProxyBlocking<'a>, Box<dyn Error>> {
-		Ok(PlayerctldProxyBlocking::new(&Connection::session()?)?)
-	}
-
 	fn get_playerctld_devices() -> Result<Vec<String>, Box<dyn Error>> {
-		Ok(get_playerctld()?.player_names()?)
+		let proxy = connect_playerctld()?;
+		Ok(zbus::block_on(proxy.player_names())?)
 	}
 
 	fn get_single_player(player: String) -> Result<PlayerctlDevice, Box<dyn Error>> {
@@ -74,8 +93,12 @@ fn get_player(player: Option<PlayerctlDeviceRaw>) -> Result<PlayerctlDevice, Box
 		Some(PlayerctlDeviceRaw::Name(name)) => get_single_player(name),
 		Some(PlayerctlDeviceRaw::All) => Ok(PlayerctlDevice::All(PlayerFinder::new()?.find_all()?)),
 
-		Some(PlayerctlDeviceRaw::Shift) => get_single_player(get_playerctld()?.shift()?),
-		Some(PlayerctlDeviceRaw::Unshift) => get_single_player(get_playerctld()?.unshift()?),
+		Some(PlayerctlDeviceRaw::Shift) => {
+			get_single_player(zbus::block_on(connect_playerctld()?.shift())?)
+		}
+		Some(PlayerctlDeviceRaw::Unshift) => {
+			get_single_player(zbus::block_on(connect_playerctld()?.unshift())?)
+		}
 	}
 }
 
