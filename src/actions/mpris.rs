@@ -158,11 +158,11 @@ impl Playerctl {
 			}
 			Next => {
 				player.next()?;
-				"media-seek-forward-symbolic"
+				"seek-forward-large-symbolic"
 			}
 			Prev => {
 				player.previous()?;
-				"media-seek-backward-symbolic"
+				"seek-backward-large-symbolic"
 			}
 		};
 		Ok(out)
