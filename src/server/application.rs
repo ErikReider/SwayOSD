@@ -443,8 +443,12 @@ impl SwayOSDApplication {
 		let max_volume: f64 = (*action_options.max_volume.get()).into();
 		let device_name = action_options.device_name.get();
 
+		// Reconnect when the server went away (restarted, or the connection failed).
 		let mut ctrl = self.volume_ctrl.try_borrow_mut()?;
-		let ctrl = ctrl.get_or_insert(VolumeController::create()?);
+		let ctrl = match ctrl.take().filter(VolumeController::is_ready) {
+			Some(connected) => ctrl.insert(connected),
+			None => ctrl.insert(VolumeController::create()?),
+		};
 
 		if let Some(device) =
 			change_device_volume(ctrl, kind, change_type, device_name, max_volume, step)

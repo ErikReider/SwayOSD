@@ -83,6 +83,7 @@ impl From<&introspect::SourceInfo<'_>> for DeviceInfo {
 /// collects the first item as a `DeviceInfo`, and returns it (or an error).
 macro_rules! query_device {
 	($self:expr, $kind:expr, $introspect_method:ident ( $($arg:expr),* ), $info_ty:ty) => {{
+		$self.check_ready()?;
 		let result: Rc<RefCell<Option<DeviceInfo>>> = Rc::new(RefCell::new(None));
 		let op = $self.introspect.$introspect_method(
 			$($arg,)*
@@ -163,6 +164,24 @@ impl VolumeController {
 		})
 	}
 
+	/// False once the connection to the server is gone. It doesn't come back, a new
+	/// VolumeController has to be created.
+	pub fn is_ready(&self) -> bool {
+		// The mainloop only runs during requests, so let it see a closed connection first.
+		self.mainloop.borrow_mut().iterate(false);
+		self.context.borrow().get_state() == pulse::context::State::Ready
+	}
+
+	// libpulse returns a null operation when the context isn't ready, and
+	// libpulse-binding panics on that, so check before every request.
+	fn check_ready(&self) -> Result<(), PulseError> {
+		if self.is_ready() {
+			Ok(())
+		} else {
+			Err(PulseError::Connect("Not connected to the server".into()))
+		}
+	}
+
 	fn wait_for_operation<G: ?Sized>(&self, op: Operation<G>) -> Result<(), PulseError> {
 		loop {
 			match self.mainloop.borrow_mut().iterate(true) {
@@ -238,6 +257,10 @@ impl VolumeController {
 	}
 
 	pub fn set_volume_by_index(&mut self, kind: DeviceKind, index: u32, volume: &ChannelVolumes) {
+		if let Err(e) = self.check_ready() {
+			eprintln!("Failed to set {:?} volume: {}", kind, e);
+			return;
+		}
 		let op = match kind {
 			DeviceKind::Sink => self
 				.introspect
@@ -252,6 +275,10 @@ impl VolumeController {
 	}
 
 	pub fn set_mute_by_index(&mut self, kind: DeviceKind, index: u32, mute: bool) {
+		if let Err(e) = self.check_ready() {
+			eprintln!("Failed to set {:?} mute: {}", kind, e);
+			return;
+		}
 		let op = match kind {
 			DeviceKind::Sink => self.introspect.set_sink_mute_by_index(index, mute, None),
 			DeviceKind::Source => self.introspect.set_source_mute_by_index(index, mute, None),
@@ -262,6 +289,7 @@ impl VolumeController {
 	}
 
 	fn get_default_device_name(&self, kind: DeviceKind) -> Result<String, PulseError> {
+		self.check_ready()?;
 		let name: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
 
 		let op = self.introspect.get_server_info(clone!(
