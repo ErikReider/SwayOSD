@@ -30,4 +30,7 @@ keyboard_backlight = true
 # Note: This is the server wide default which can be overridden by every individual client call.
 duration = 1000
 
+# Fade in and fade out duration in milliseconds, 0 disables the fade
+# fade_duration = 0
+
 [client]

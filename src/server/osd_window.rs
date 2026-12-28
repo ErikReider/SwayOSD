@@ -27,8 +27,10 @@ pub struct SwayosdWindow {
 	pub monitor: gdk::Monitor,
 	container: gtk::Box,
 	timeout_id: Rc<RefCell<Option<glib::SourceId>>>,
+	fade_id: Rc<RefCell<Option<gtk::TickCallbackId>>>,
 
 	top_margin: f32,
+	fade_duration: u64,
 }
 
 // TODO: Use custom widget
@@ -36,7 +38,12 @@ pub struct SwayosdWindow {
 //   - Always center the centered widget (both left and right sides are the same width)
 impl SwayosdWindow {
 	/// Create a new window and assign it to the given application.
-	pub fn new(app: &gtk::Application, monitor: &gdk::Monitor, top_margin: &f32) -> Self {
+	pub fn new(
+		app: &gtk::Application,
+		monitor: &gdk::Monitor,
+		top_margin: &f32,
+		fade_duration: &u64,
+	) -> Self {
 		let window = gtk::ApplicationWindow::new(app);
 		window.set_widget_name("osd");
 		window.add_css_class("osd");
@@ -73,8 +80,10 @@ impl SwayosdWindow {
 			container,
 			monitor: monitor.clone(),
 			timeout_id: Rc::new(RefCell::new(None)),
+			fade_id: Rc::new(RefCell::new(None)),
 
 			top_margin: *top_margin,
+			fade_duration: *fade_duration,
 		};
 
 		// Set the window margin
@@ -380,13 +389,55 @@ impl SwayosdWindow {
 				#[strong(rename_to = this)]
 				self,
 				move || {
-					this.window.hide();
+					this.fade(0.0);
 					this.timeout_id.replace(None);
 				}
 			),
 		)));
 
-		self.window.show();
+		// A repeated action must not restart the fade while the OSD is visible
+		if !self.window.is_visible() {
+			self.window.set_opacity(0.0);
+			self.window.show();
+		}
+		self.fade(1.0);
+	}
+
+	/// Animates the opacity from its current value, and hides the window at 0
+	fn fade(&self, to: f64) {
+		if let Some(fade_id) = self.fade_id.take() {
+			fade_id.remove();
+		}
+
+		let from = self.window.opacity();
+		let start = self.window.frame_clock().map(|clock| clock.frame_time());
+		let duration = if self.window.settings().is_gtk_enable_animations() {
+			// Constant speed, so that a fade that starts halfway takes half the time
+			self.fade_duration as f64 * 1000.0 * (to - from).abs()
+		} else {
+			0.0
+		};
+		let (Some(start), true) = (start, duration > 0.0) else {
+			self.window.set_opacity(to);
+			self.window.set_visible(to > 0.0);
+			return;
+		};
+
+		let fade_id = self.window.add_tick_callback(clone!(
+			#[strong(rename_to = fade_id)]
+			self.fade_id,
+			move |window, clock| {
+				let progress = ((clock.frame_time() - start) as f64 / duration).clamp(0.0, 1.0);
+				window.set_opacity(from + (to - from) * progress);
+				if progress < 1.0 {
+					return glib::ControlFlow::Continue;
+				}
+				window.set_visible(to > 0.0);
+				fade_id.replace(None);
+				glib::ControlFlow::Break
+			}
+		));
+		self.fade_id.replace(Some(fade_id));
 	}
 
 	fn build_icon_widget(&self, icon_name: &str) -> gtk::Image {
