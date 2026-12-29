@@ -37,6 +37,7 @@ pub struct ActionOptions {
 	pub player_name: ActionOptionalField<PlayerctlDeviceRaw>,
 	pub top_margin: ActionField<f32>,
 	pub duration: ActionField<u64>,
+	pub fade_duration: ActionField<u64>,
 	pub show_percentage: ActionField<bool>,
 }
 
@@ -52,6 +53,7 @@ impl ActionOptions {
 			player_name: ActionOptionalField::new(None),
 			top_margin: ActionField::new(0.85_f32),
 			duration: ActionField::new(1000),
+			fade_duration: ActionField::new(0),
 			show_percentage: ActionField::new(false),
 		}
 	}
@@ -137,6 +139,9 @@ impl SwayOSDApplication {
 		}
 		if let Some(duration) = server_config.duration {
 			action_options.duration.set_default(duration);
+		}
+		if let Some(fade_duration) = server_config.fade_duration {
+			action_options.fade_duration.set_default(fade_duration);
 		}
 
 		Self::parse_args(&args, &mut action_options);
@@ -421,13 +426,14 @@ impl SwayOSDApplication {
 		}
 
 		let top_margin = self.action_options.top_margin.get();
+		let fade_duration = self.action_options.fade_duration.get();
 
 		for i in 0..added {
 			if let Some(monitor) = monitors
 				.item(position + i)
 				.and_then(|obj| obj.downcast::<gdk::Monitor>().ok())
 			{
-				let window = SwayosdWindow::new(&self.app, &monitor, top_margin);
+				let window = SwayosdWindow::new(&self.app, &monitor, top_margin, fade_duration);
 				windows.push(window);
 			}
 		}

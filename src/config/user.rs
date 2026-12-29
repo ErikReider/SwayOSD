@@ -20,6 +20,7 @@ pub struct ServerConfig {
 	pub min_brightness: Option<u32>,
 	pub keyboard_backlight: Option<bool>,
 	pub duration: Option<u64>,
+	pub fade_duration: Option<u64>,
 }
 
 #[derive(Deserialize, Default, Debug)]
